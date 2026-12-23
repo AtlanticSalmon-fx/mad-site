@@ -805,7 +805,7 @@ a { color: inherit; text-decoration: none; }
                   <span class="a-btn">再刷点图</span>
                 </div>
                 <div class="a-card">
-                  <div class="a-h3" style="font-weight:400"><span class="a-lbl">助手 · 都在本机处理，不联网</span><span class="a-btn" style="padding:1px 7px;font-size:9.5px">收起</span></div>
+                  <div class="a-h3" style="font-weight:400"><span class="a-lbl">助手 · 常用说法本机处理，没听懂才联网</span><span class="a-btn" style="padding:1px 7px;font-size:9.5px">收起</span></div>
                   <div class="a-chat">
                     <div class="a-msg">想做什么直接说就行。比如“帮我清日常”“刷1-7用完理智”“领一下奖励”。</div>
                     <div class="a-msg me">吃2瓶药刷CE-6</div>
@@ -925,7 +925,7 @@ a { color: inherit; text-decoration: none; }
         </details>
         <details class="faq-item">
           <summary>首页下面的助手是什么？</summary>
-          <p>可以直接打字让它做事，比如“刷1-7用完理智”“领一下奖励”“打5局萨卡兹刷源石锭”“今天日常做完了吗”“停”。全部在你电脑上按规则理解，不联网、不花钱；要用理智药或源石时，会先让你点「确定」。</p>
+          <p>可以直接打字让它做事，比如“刷1-7用完理智”“领一下奖励”“打5局萨卡兹刷源石锭”“今天日常做完了吗”“停”。常用说法在你电脑上按规则理解；没听懂的那句话会发到 mad.kalts.it 交给云端模型理解，不收费，每天有次数上限。要用理智药或源石时，会先让你点「确定」。</p>
         </details>
         <details class="faq-item">
           <summary>如何彻底卸载？</summary>
