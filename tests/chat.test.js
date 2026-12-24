@@ -132,41 +132,50 @@ describe("/api/ask", () => {
   });
 
   test("the answer names the passages it used, and only they are sent", async () => {
-    const model = modelSays({ content: "先结束 adb 进程，再重试连接 [1]。" });
+    const model = modelSays({ content: "原文：结束 **adb** 进程后重试连接。\n回答：先结束 adb 进程，再重试连接 [1]。" });
     const res = await handleAsk(question({ question: "连不上怎么办", passages }), env(model));
     expect(await res.json()).toEqual({ answer: "先结束 adb 进程，再重试连接。", sources: [1] });
     const sent = model.calls[0].body;
     expect(sent.tools).toBeUndefined();
+    expect(sent.chat_template_kwargs).toEqual({ enable_thinking: false });
     expect(sent.messages[1].content).toContain("[2] MAD 说明\n日志在 logs。");
   });
 
-  test("the model may say that the passages have no answer", async () => {
-    const res = await handleAsk(question({ question: "会封号吗", passages }), env(modelSays({ content: "没查到。" })));
-    expect(await res.json()).toEqual({ unknown: true });
+  test("not found: said so anywhere, or the quote is not in the passages", async () => {
+    for (const content of ["没查到。", "原文：日志在 logs。\n回答：看日志。\n没查到",
+      "原文：重装系统可以解决。\n回答：重装系统。", "原文：adb\n回答：重装 adb。"]) {
+      const res = await handleAsk(question({ question: "会封号吗", passages }), env(modelSays({ content })));
+      expect(await res.json()).toEqual({ unknown: true });
+    }
   });
 
-  test("an answer without a passage, or with a made-up one, is refused", async () => {
-    for (const content of ["重装系统就好了。", "看这里 [7]。"]) {
+  test("the source is where the quote is", async () => {
+    const res = await handleAsk(question({ question: "日志在哪", passages }), env(modelSays({ content: "原文：日志在 logs。\n回答：在 logs 文件夹 [1]。" })));
+    expect(await res.json()).toEqual({ answer: "在 logs 文件夹。", sources: [2] });
+  });
+
+  test("an answer in another form, or none because thinking took all tokens, is refused", async () => {
+    for (const content of ["重装系统就好了。", null]) {
       const res = await handleAsk(question({ question: "连不上", passages }), env(modelSays({ content })));
       expect(res.status).toBe(502);
     }
   });
 
   test("long and extra passages are cut", async () => {
-    const model = modelSays({ content: "好 [1]" });
+    const model = modelSays({ content: "没查到" });
     const many = Array.from({ length: 9 }, () => ({ title: "t", text: "长".repeat(5000) }));
     await handleAsk(question({ question: "问", passages: many }), env(model));
     expect(model.calls[0].body.messages[1].content.length).toBeLessThan(2000);
   });
 
   test("needs a question and a passage", async () => {
-    const e = env(modelSays({ content: "好 [1]" }));
+    const e = env(modelSays({ content: "没查到" }));
     expect((await handleAsk(question({ question: "", passages }), e)).status).toBe(400);
     expect((await handleAsk(question({ question: "问", passages: [] }), e)).status).toBe(400);
   });
 
   test("shares the daily limit with /api/chat", async () => {
-    const e = env(modelSays({ content: "好 [1]" }));
+    const e = env(modelSays({ content: "没查到" }));
     for (let i = 0; i < 15; i++) {
       expect((await handleChat(ask("你好"), e)).status).toBe(200);
       expect((await handleAsk(question({ question: "问", passages }), e)).status).toBe(200);
