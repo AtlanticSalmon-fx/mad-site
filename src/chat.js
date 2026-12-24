@@ -187,6 +187,9 @@ export async function handleChat(request, env) {
 const RERANKER = "@cf/baai/bge-reranker-base";
 const MAX_PASSAGES = 10; // sent by the launcher, best keyword match first
 const KEEP = 4; // left for the model after the reranker
+// The reranker's score (0 to 1) below which a quoted passage is about something else. Chosen on
+// the practice questions in MaaAutomatesDailies/evals: better “not found” than a wrong answer.
+const RELEVANT = 0.15;
 const MAX_PASSAGE = 600;
 const NOT_FOUND = "没查到";
 const ASK_PROMPT = [
@@ -232,14 +235,13 @@ export function readAskAnswer(data, passages) {
   const quote = bare(match[1]);
   const at = quote.length < MIN_QUOTE ? -1
     : passages.findIndex((p) => distance(quote, bare(p.text.slice(0, MAX_PASSAGE))) <= quote.length * 0.05);
-  return at < 0 ? { unknown: true } : { answer: match[2].replace(/\s*\[\d+\]/g, "").trim(), sources: [at + 1] };
+  return at < 0 || passages[at].score < RELEVANT ? { unknown: true } : { answer: match[2].replace(/\s*\[\d+\]/g, "").trim(), sources: [at + 1] };
 }
 
 // The launcher's keyword search finds the right passage among ten more often than among four.
 // Returns the KEEP best with their numbers; the launcher's own order when the reranker fails.
 async function rerank(env, question, passages) {
   const numbered = passages.map((p, i) => ({ ...p, number: i + 1 }));
-  if (passages.length <= KEEP) return numbered;
   const data = await askModel(env, {
     query: question,
     contexts: passages.map((p) => ({ text: `${p.title}\n${p.text}`.slice(0, MAX_PASSAGE + 100) })),
@@ -247,7 +249,7 @@ async function rerank(env, question, passages) {
   }, RERANKER);
   const best = (data && Array.isArray(data.response) ? data.response : [])
     .filter((x) => x && numbered[x.id]).sort((x, y) => y.score - x.score).slice(0, KEEP);
-  return best.length ? best.map((x) => numbered[x.id]) : numbered.slice(0, KEEP);
+  return best.length ? best.map((x) => ({ ...numbered[x.id], score: x.score })) : numbered.slice(0, KEEP);
 }
 
 export async function handleAsk(request, env) {
