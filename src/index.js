@@ -1,4 +1,4 @@
-import { handleChat } from "./chat.js";
+import { handleAsk, handleChat } from "./chat.js";
 import { handleDownload } from "./download.js";
 import { faviconResponse } from "./favicon.js";
 import { handleAdminFeedbackDiag, handleAdminFeedbackList, handleFeedbackSubmit } from "./feedback.js";
@@ -93,6 +93,10 @@ export default {
     // 6b. The launcher's assistant: sentences its rules did not understand
     if (path === "/api/chat") {
       return withSecurityHeaders(await handleChat(request, env));
+    }
+    // 6c. The same assistant: usage questions with the passages it found
+    if (path === "/api/ask") {
+      return withSecurityHeaders(await handleAsk(request, env));
     }
 
     // 7. Admin feedback list & diag download

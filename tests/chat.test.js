@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { handleChat, readModelAnswer, TOOLS } from "../src/chat.js";
+import { handleAsk, handleChat, readModelAnswer, TOOLS } from "../src/chat.js";
 
 class Bucket {
   constructor() {
@@ -122,5 +122,55 @@ describe("/api/chat", () => {
     expect(readModelAnswer({})).toBeNull();
     expect(readModelAnswer(null)).toBeNull();
     expect(readModelAnswer({ choices: [{ message: { content: "  " } }] })).toBeNull();
+  });
+});
+
+describe("/api/ask", () => {
+  const passages = [{ title: "MAA 文档 常见问题", text: "结束 adb 进程后重试连接。" }, { title: "MAD 说明", text: "日志在 logs。" }];
+  const question = (body, ip = "1.2.3.4") => new Request("https://mad.kalts.it/api/ask", {
+    method: "POST", headers: { "CF-Connecting-IP": ip }, body: JSON.stringify(body),
+  });
+
+  test("the answer names the passages it used, and only they are sent", async () => {
+    const model = modelSays({ content: "先结束 adb 进程，再重试连接 [1]。" });
+    const res = await handleAsk(question({ question: "连不上怎么办", passages }), env(model));
+    expect(await res.json()).toEqual({ answer: "先结束 adb 进程，再重试连接。", sources: [1] });
+    const sent = model.calls[0].body;
+    expect(sent.tools).toBeUndefined();
+    expect(sent.messages[1].content).toContain("[2] MAD 说明\n日志在 logs。");
+  });
+
+  test("the model may say that the passages have no answer", async () => {
+    const res = await handleAsk(question({ question: "会封号吗", passages }), env(modelSays({ content: "没查到。" })));
+    expect(await res.json()).toEqual({ unknown: true });
+  });
+
+  test("an answer without a passage, or with a made-up one, is refused", async () => {
+    for (const content of ["重装系统就好了。", "看这里 [7]。"]) {
+      const res = await handleAsk(question({ question: "连不上", passages }), env(modelSays({ content })));
+      expect(res.status).toBe(502);
+    }
+  });
+
+  test("long and extra passages are cut", async () => {
+    const model = modelSays({ content: "好 [1]" });
+    const many = Array.from({ length: 9 }, () => ({ title: "t", text: "长".repeat(5000) }));
+    await handleAsk(question({ question: "问", passages: many }), env(model));
+    expect(model.calls[0].body.messages[1].content.length).toBeLessThan(2000);
+  });
+
+  test("needs a question and a passage", async () => {
+    const e = env(modelSays({ content: "好 [1]" }));
+    expect((await handleAsk(question({ question: "", passages }), e)).status).toBe(400);
+    expect((await handleAsk(question({ question: "问", passages: [] }), e)).status).toBe(400);
+  });
+
+  test("shares the daily limit with /api/chat", async () => {
+    const e = env(modelSays({ content: "好 [1]" }));
+    for (let i = 0; i < 15; i++) {
+      expect((await handleChat(ask("你好"), e)).status).toBe(200);
+      expect((await handleAsk(question({ question: "问", passages }), e)).status).toBe(200);
+    }
+    expect((await handleAsk(question({ question: "问", passages }), e)).status).toBe(429);
   });
 });
