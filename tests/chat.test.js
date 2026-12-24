@@ -165,7 +165,32 @@ describe("/api/ask", () => {
     const model = modelSays({ content: "没查到" });
     const many = Array.from({ length: 9 }, () => ({ title: "t", text: "长".repeat(5000) }));
     await handleAsk(question({ question: "问", passages: many }), env(model));
-    expect(model.calls[0].body.messages[1].content.length).toBeLessThan(2000);
+    expect(model.calls[1].body.messages[1].content.length).toBeLessThan(2600);
+  });
+
+  test("the reranker picks the passages; the source keeps the number the launcher knows", async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ title: "t" + i, text: `第${i}段的内容在这里写着。` }));
+    const calls = [];
+    const ai = (reranked) => ({ async run(model, input) {
+      calls.push(input);
+      if (!input.query) return { choices: [{ message: { content: `原文：第${reranked ? 8 : 2}段的内容在这里写着。\n回答：好。` } }] };
+      if (!reranked) throw new Error("reranker down");
+      return { response: [{ id: 3, score: 0.1 }, { id: 8, score: 0.9 }, { id: 99, score: 1 }] };
+    } });
+    const ok = await handleAsk(question({ question: "问", passages: many }), env(ai(true)));
+    expect(await ok.json()).toEqual({ answer: "好。", sources: [9] });
+    expect(calls[0].contexts.length).toBe(10);
+    expect(calls[1].messages[1].content).toContain("[1] t8\n");
+    const down = await handleAsk(question({ question: "问", passages: many }), env(ai(false)));
+    expect(await down.json()).toEqual({ answer: "好。", sources: [3] });
+  });
+
+  test("a quote may be one letter off, not reworded", async () => {
+    const long = [{ title: "t", text: "自动化工具可能会触发部分杀毒软件的启发式检测，出现误报并不一定代表软件存在恶意行为。" }];
+    const say = async (quote) => (await handleAsk(question({ question: "报毒", passages: long }),
+      env(modelSays({ content: `原文：${quote}\n回答：是误报。` })))).json();
+    expect(await say("自动化工具有可能会触发部分杀毒软件的启发式检测，出现误报并不一定代表软件存在恶意行为。")).toEqual({ answer: "是误报。", sources: [1] });
+    expect(await say("自动化工具不会触发任何杀毒软件的检测，出现误报说明软件存在恶意行为。")).toEqual({ unknown: true });
   });
 
   test("needs a question and a passage", async () => {
